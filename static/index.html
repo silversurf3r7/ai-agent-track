@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ai-agent-track — chat</title>
+<style>
+  :root {
+    --bg: #15191c;
+    --chrome: #1f2428;
+    --border: #30363d;
+    --text: #e8e6e1;
+    --muted: #8b9198;
+    --accent: #e3a857;
+    --bubble-assistant: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  }
+  body { display: flex; flex-direction: column; }
+
+  .titlebar {
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.red { background: #ff5f56; }
+  .dot.yellow { background: #ffbd2e; }
+  .dot.green { background: #27c93f; }
+  .titlebar span {
+    margin-left: 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .msg { max-width: 70%; line-height: 1.5; font-size: 14px; white-space: pre-wrap; }
+  .msg.user {
+    align-self: flex-end;
+    color: var(--bg);
+    background: var(--accent);
+    padding: 10px 14px;
+    border-radius: 8px 8px 2px 8px;
+  }
+  .msg.assistant {
+    align-self: flex-start;
+    background: var(--bubble-assistant);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    border-radius: 8px 8px 8px 2px;
+  }
+  .msg.error {
+    align-self: flex-start;
+    color: #ff6b6b;
+    border: 1px solid #5c2626;
+    background: #2a1414;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .msg.pending { color: var(--muted); font-style: italic; }
+
+  .inputrow {
+    border-top: 1px solid var(--border);
+    background: var(--chrome);
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .prompt { color: var(--accent); font-weight: bold; }
+  #question {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    caret-color: var(--accent);
+  }
+  #question::placeholder { color: var(--muted); }
+  button {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 6px;
+    padding: 7px 14px;
+    font-family: inherit;
+    font-weight: bold;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .cursor-blink { animation: blink 1s step-end infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+  }
+</style>
+</head>
+<body>
+
+  <div class="titlebar">
+    <div class="dot red"></div>
+    <div class="dot yellow"></div>
+    <div class="dot green"></div>
+    <span>ai-agent-track — chat</span>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <div class="inputrow">
+    <span class="prompt">$</span>
+    <input id="question" type="text" placeholder="ask something..." autofocus autocomplete="off" />
+    <button id="send">send</button>
+  </div>
+
+<script>
+  const log = document.getElementById('log');
+  const input = document.getElementById('question');
+  const sendBtn = document.getElementById('send');
+
+  function addMessage(text, cls) {
+    const el = document.createElement('div');
+    el.className = `msg ${cls}`;
+    el.textContent = text;
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+
+  async function send() {
+    const question = input.value.trim();
+    if (!question) return;
+
+    addMessage(question, 'user');
+    input.value = '';
+    input.disabled = true;
+    sendBtn.disabled = true;
+    const pending = addMessage('thinking...', 'assistant pending');
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question })
+      });
+      const data = await res.json();
+
+      pending.remove();
+      if (res.ok) {
+        addMessage(data.answer, 'assistant');
+      } else {
+        addMessage(data.detail || 'Something went wrong.', 'error');
+      }
+    } catch (err) {
+      pending.remove();
+      addMessage('Could not reach the server. Is uvicorn running?', 'error');
+    }
+
+    input.disabled = false;
+    sendBtn.disabled = false;
+    input.focus();
+  }
+
+  sendBtn.addEventListener('click', send);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') send();
+  });
+</script>
+</body>
+</html>
